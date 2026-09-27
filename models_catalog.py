@@ -12,6 +12,20 @@
 
 import re
 
+
+def _say(*args, **kw):
+    """打日志的兜底版本：控制台编码（GBK）编不出的字符替换成 ? 再打，绝不抛异常。
+
+    为什么需要：print 遇到编不出的字符会抛 UnicodeEncodeError，
+    而 ComfyUI 打印这个异常时又编不出来 —— 结果是执行线程直接死掉、
+    任务永远卡在 0%（2026-09-25 那次日志里的 1024^2 就是这么挂的）。
+    宁可日志里出现几个问号，也不能让出图挂掉。
+    """
+    try:
+        print(*args, **kw)
+    except UnicodeEncodeError:
+        safe = [str(a).encode("gbk", "replace").decode("gbk", "replace") for a in args]
+        print(*safe, **kw)
 # (模型ID, 中文显示名, 家族, inpainting变体ID或None, 默认步数, 默认CFG, 默认采样器)
 # 家族: "v4plus" = V4/V4.5/V5 新版载荷；"v3" = V3 旧版载荷
 BUILTIN_MODELS = [

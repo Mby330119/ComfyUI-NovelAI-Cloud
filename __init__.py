@@ -19,6 +19,20 @@ from .nodes import NovelAICloudGenerator  # noqa: E402  (需在 _extra_models �
 from . import models_catalog  # noqa: E402
 from .nai_api import NAIError, NovelAIClient  # noqa: E402
 
+
+def _say(*args, **kw):
+    """打日志的兜底版本：控制台编码（GBK）编不出的字符替换成 ? 再打，绝不抛异常。
+
+    为什么需要：print 遇到编不出的字符会抛 UnicodeEncodeError，
+    而 ComfyUI 打印这个异常时又编不出来 —— 结果是执行线程直接死掉、
+    任务永远卡在 0%（2026-09-25 那次日志里的 1024^2 就是这么挂的）。
+    宁可日志里出现几个问号，也不能让出图挂掉。
+    """
+    try:
+        print(*args, **kw)
+    except UnicodeEncodeError:
+        safe = [str(a).encode("gbk", "replace").decode("gbk", "replace") for a in args]
+        print(*safe, **kw)
 NODE_CLASS_MAPPINGS = {"NovelAICloudGenerator": NovelAICloudGenerator}
 NODE_DISPLAY_NAME_MAPPINGS = {"NovelAICloudGenerator": "NovelAI 云端生图"}
 WEB_DIRECTORY = "./web"

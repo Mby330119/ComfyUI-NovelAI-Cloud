@@ -9,6 +9,20 @@ novelai-sdk docs/for-ai/anlas-calculation.md，与本机实测观察吻合：
 
 import math
 
+
+def _say(*args, **kw):
+    """打日志的兜底版本：控制台编码（GBK）编不出的字符替换成 ? 再打，绝不抛异常。
+
+    为什么需要：print 遇到编不出的字符会抛 UnicodeEncodeError，
+    而 ComfyUI 打印这个异常时又编不出来 —— 结果是执行线程直接死掉、
+    任务永远卡在 0%（2026-09-25 那次日志里的 1024^2 就是这么挂的）。
+    宁可日志里出现几个问号，也不能让出图挂掉。
+    """
+    try:
+        print(*args, **kw)
+    except UnicodeEncodeError:
+        safe = [str(a).encode("gbk", "replace").decode("gbk", "replace") for a in args]
+        print(*safe, **kw)
 _AREA_COEF = 2.951823174884865e-6
 _STEP_AREA_COEF = 5.753298233447344e-7
 _SMEA_MULT = 1.2
@@ -24,7 +38,7 @@ def estimate_cost(width, height, steps, n_samples=1, *, smea=False, smea_dyn=Fal
     """估算一次生成的 Anlas 消耗。
 
     返回 {total, per_image, billable, opus_free, over_cap}：
-    - opus_free: Opus 订阅下首张免费是否生效（面积 ≤1024² 且步数 ≤28）
+    - opus_free: Opus 订阅下首张免费是否生效（面积 ≤1024x1024 且步数 ≤28）
     - over_cap:  单张预估超过官方 140 Anlas 上限，参数过大不会出图
     """
     area = max(1, int(width)) * max(1, int(height))
