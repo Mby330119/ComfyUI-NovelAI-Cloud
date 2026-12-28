@@ -1,6 +1,9 @@
 // NovelAI 云端生图节点前端：令牌指示灯、实时 Anlas 预估、尺寸预设、模型搜索与联网刷新
 // 公式与后端 anlas.py 完全一致（逆向自官方前端，属估算，实际扣费以后端为准）
-import { app } from "../../scripts/app.js";
+// 不能用 import：本文件在 /extensions/ComfyUI-NovelAI-Cloud/js/ 下（两层深），
+// import "../../scripts/app.js" 会解析成 /extensions/scripts/app.js（404），
+// 模块加载直接失败、整个脚本静默失效。直接取前端挂在 window 上的 app 更稳。
+const app = window.comfyAPI?.app?.app ?? window.app;
 
 const NODE_NAME = "NovelAICloudGenerator";
 
@@ -181,12 +184,18 @@ async function checkToken(node, panel, { immediate = false } = {}) {
     refreshEstimate(node, panel);
     return;
   }
-  // 同一个令牌不重复自动检测（手动按钮强制）
-  if (!immediate && node.nai_last_token === token) return;
-  node.nai_last_token = token;
+  // 同一个令牌 + 同一个接口地址不重复自动检测（手动按钮强制）
+  const apiBase = wv(node, "api_base")?.value || "";
+  const sig = token + "|" + apiBase;
+  if (!immediate && node.nai_last_token === sig) return;
+  node.nai_last_token = sig;
   setLight(panel, "yellow", "令牌：检测中…");
   try {
-    const r = await postJSON("/nai_cloud/check", { token, proxy: wv(node, "proxy")?.value || "" });
+    const r = await postJSON("/nai_cloud/check", {
+      token,
+      proxy: wv(node, "proxy")?.value || "",
+      api_base: apiBase,
+    });
     if (r.ok) {
       node.nai_opus = !!r.opus;
       const bal = r.anlas_unlimited ? "无限（Opus）"
@@ -305,7 +314,7 @@ function setupNode(node) {
   }
 }
 
-app.registerExtension({
+app?.registerExtension?.({
   name: "NovelAI.Cloud",
   async beforeRegisterNodeDef(nodeType, nodeData) {
     if (nodeData?.name !== NODE_NAME) return;

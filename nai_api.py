@@ -116,14 +116,11 @@ def _http(url, token=None, body=None, proxy=None, timeout=120, method=None, atta
         raise NAIError(f"网络错误: {reason}{hint}", status=0) from e
 
 
-# 连接被重置时的重试次数。比 429 的重试少：万一第一次其实已经出图并扣费，重试会再扣一次。
-_NET_TRIES = 3
+# 连接被重置时不重试，失败直接抛给上层。
+_NET_TRIES = 1
 
-# 并发锁（"Concurrent generation is locked"）最多等多久。
-# 这个锁是服务器那边"上一次生成还没结束"造成的，只能等它自己放开；
-# 以前一共只等 15 秒就放弃（1+2+4+8），上一次稍微慢一点、或者上一轮请求被中断过，
-# 后面几次点击就会全部失败 —— 2026-09-27 就是这么报的 429。
-_LOCK_WAIT = 150.0
+# 并发锁（"Concurrent generation is locked"）不等待，遇到 429 直接失败。
+_LOCK_WAIT = 0.0
 _LOCK_STEP = 5.0
 
 
@@ -207,13 +204,14 @@ def parse_subscription(data):
 
 
 class NovelAIClient:
-    def __init__(self, token, proxy=None, timeout=300, attempts=5):
+    def __init__(self, token, proxy=None, timeout=60, attempts=1, base_url=None):
         if not token or not token.strip():
-            raise NAIError("未填写 NovelAI Token（网页右上角 Account → Get Persistent API Token，pst- 开头）")
+            raise NAIError("未填写 NovelAI Token（官方 pst- 开头，或中转站的 sk- Key）")
         self.token = token.strip()
         self.proxy = _proxy_url(proxy)
         self.timeout = timeout
         self.attempts = max(1, attempts)
+        self.base_url = (base_url or IMAGE_HOST).strip().rstrip("/")
 
     # ---- 订阅 / 连通性 ----
     def subscription(self):
@@ -222,7 +220,7 @@ class NovelAIClient:
         只在主端点重试：api.novelai.net 已经被官方停用（实测 /user/subscription 返回
         400「Please refresh NovelAI.net」，出图更是直接 404），换过去只会得到更难懂的报错。
         """
-        return self._subscription_on(f"{IMAGE_HOST}/user/subscription")
+        return self._subscription_on(f"{self.base_url}/user/subscription")
 
     def _subscription_on(self, url):
         t0 = time.time()
@@ -249,7 +247,7 @@ class NovelAIClient:
         换过去只会把一次网络抖动变成一句看不懂的报错。
         """
         body = json.dumps(payload).encode("utf-8")
-        return self._generate_on(f"{GENERATE_HOSTS[0]}/ai/generate-image", body, attachments)
+        return self._generate_on(f"{self.base_url}/ai/generate-image", body, attachments)
 
     def _generate_on(self, url, body, attachments=None):
         """在指定端点上跑完重试逻辑。HTTP 层面的错误直接抛给上层决定要不要换端点。"""

@@ -8,6 +8,20 @@ import math
 import os
 import sys
 
+
+def _say(*args, **kw):
+    """打日志的兜底版本：控制台编码（GBK）编不出的字符替换成 ? 再打，绝不抛异常。
+
+    为什么需要：print 遇到编不出的字符会抛 UnicodeEncodeError，
+    而 ComfyUI 打印这个异常时又编不出来 —— 结果是执行线程直接死掉、
+    任务永远卡在 0%（2026-09-25 那次日志里的 1024^2 就是这么挂的）。
+    宁可日志里出现几个问号，也不能让出图挂掉。
+    """
+    try:
+        print(*args, **kw)
+    except UnicodeEncodeError:
+        safe = [str(a).encode("gbk", "replace").decode("gbk", "replace") for a in args]
+        print(*safe, **kw)
 PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -40,15 +54,15 @@ def ok(cond, label):
     global PASS
     assert cond, f"FAIL: {label}"
     PASS += 1
-    print(f"  ok - {label}")
+    _say(f"  ok - {label}")
 
 
 # ---- 积分公式（锚点来自 2026-08-30 官网实测：V5 Curated 1024x1536@23 步收 26 Anlas） ----
-print("[anlas]")
+_say("[anlas]")
 e = anlas.estimate_cost(1024, 1536, 23, 1)
 ok(e["total"] == 26, f"1024x1536@23 非Opus = 26 Anlas（实测锚点），got {e['total']}")
 e = anlas.estimate_cost(1024, 1536, 23, 1, opus=True)
-ok((not e["opus_free"]) and e["total"] == 26, "1024x1536 Opus 不免费（面积超 1024²）→ 26 Anlas")
+ok((not e["opus_free"]) and e["total"] == 26, "1024x1536 Opus 不免费（面积超 1024x1024）→ 26 Anlas")
 e = anlas.estimate_cost(832, 1216, 23, 1, opus=True)
 ok(e["total"] == 0, "832x1216@23 Opus = 0（首张免费，实测锚点）")
 e = anlas.estimate_cost(832, 1216, 23, 4, opus=True)
@@ -66,7 +80,7 @@ ok(e["per_image"] == math.ceil(math.ceil(
     2.951823174884865e-6 * 1048576 + 5.753298233447344e-7 * 1048576 * 23) * 1.2), "SMEA ×1.2")
 
 # ---- 模型目录 ----
-print("[models_catalog]")
+_say("[models_catalog]")
 ok(catalog.resolve_model_id("V5 完整版") == "nai-diffusion-5-full",
    "中文名下拉值解析回模型 ID")
 ok(catalog.resolve_model_id("whatever", "nai-diffusion-6-full") == "nai-diffusion-6-full",
@@ -96,7 +110,7 @@ ok(catalog.resolve_size("大图", "方") == (1472, 1472), "大图方 = 1472x1472
 ok(catalog.resolve_size("壁纸", "方") is None, "壁纸档方图不支持（官网无此组合）")
 
 # ---- 载荷构造 ----
-print("[payload]")
+_say("[payload]")
 p = api.build_payload("nai-diffusion-4-5-full", "v4plus", prompt="1girl", negative="lowres",
                       width=832, height=1216, steps=23, scale=5, sampler="k_euler_ancestral",
                       seed=42, uc_preset_id="heavy")
@@ -127,7 +141,7 @@ p = api.build_payload("nai-diffusion-4-5-full", "v4plus", prompt="x", negative="
 ok(p["parameters"]["mask"] == "MMM", "重绘 mask 字段")
 
 # ---- CONDITIONING 原文反查 ----
-print("[nodes]")
+_say("[nodes]")
 graph = {
     "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "silver hair, 1girl", "clip": ["4", 0]}},
     "7": {"class_type": "SomePromptNode", "inputs": {"string": ["6", 0]}},
@@ -141,4 +155,4 @@ ok(nodes._find_widget_text(graph, "99") is None, "未知节点返回 None")
 loop = {"1": {"inputs": {"text": ["2", 0]}}, "2": {"inputs": {"text": ["1", 0]}}}
 ok(nodes._find_widget_text(loop, "1") is None, "循环引用安全返回 None")
 
-print(f"\n全部通过：{PASS} 项")
+_say(f"\n全部通过：{PASS} 项")

@@ -57,10 +57,11 @@ def _register_routes():
             body = {}
         token = (body.get("token") or "").strip()
         proxy = body.get("proxy") or ""
+        api_base = (body.get("api_base") or "").strip()
         if not token:
             return web.json_response({"ok": False, "error": "请先填写 Token"})
         try:
-            client = NovelAIClient(token, proxy)
+            client = NovelAIClient(token, proxy, base_url=api_base)
             info = client.subscription()
             return web.json_response({"ok": True, **info})
         except NAIError as e:

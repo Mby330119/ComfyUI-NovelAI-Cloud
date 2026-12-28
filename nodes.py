@@ -78,9 +78,8 @@ class NovelAICloudGenerator:
         return {
             "required": {
                 "token": ("STRING", {"default": "", "multiline": False, "password": True,
-                                     "tooltip": "NovelAI Persistent API Token（网页右上角 Account → "
-                                                "Get Persistent API Token，pst- 开头）。存在工作流里，"
-                                                "不要分享含此节点的工作流"}),
+                                     "tooltip": "官方 NovelAI Token（pst- 开头）或中转站 Key（sk-）。"
+                                                "存在工作流里，不要分享含此节点的工作流"}),
                 "proxy": ("STRING", {"default": "", "multiline": False,
                                      "tooltip": "http 代理地址，如 http://127.0.0.1:7897。"
                                                 "留空则读环境变量 NAI_PROXY；开 TUN 模式可留空"}),
@@ -129,6 +128,9 @@ class NovelAICloudGenerator:
                 "img2img_strength": ("FLOAT", {"default": 0.7, "min": 0.01, "max": 0.99, "step": 0.01,
                                                "tooltip": "重绘幅度：越小越接近原图；也影响积分消耗"}),
                 "img2img_noise": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05}),
+                "api_base": ("STRING", {"default": "", "multiline": False,
+                                        "tooltip": "留空走官方 NovelAI；填中转站根地址（填中转站给你的地址）"
+                                                   "即可使用中转 Key"}),
             },
             "hidden": {"prompt": "PROMPT", "unique_id": "UNIQUE_ID"},
         }
@@ -138,7 +140,7 @@ class NovelAICloudGenerator:
                  size_tier, aspect, steps, cfg_scale, sampler, cfg_rescale,
                  variety_plus, decrisp, smea, seed, n_samples,
                  positive=None, negative_cond=None, image=None, mask=None,
-                 img2img_strength=0.7, img2img_noise=0.0,
+                 img2img_strength=0.7, img2img_noise=0.0, api_base="",
                  prompt=None, unique_id=None):
         graph = prompt or {}
 
@@ -230,7 +232,7 @@ class NovelAICloudGenerator:
               f" | 单张 {est['per_image']}")
 
         # ---- 积分预检：仅在预计要消耗积分时查余额（免费档跳过，省一次请求） ----
-        client = NovelAIClient(token, proxy)
+        client = NovelAIClient(token, proxy, base_url=api_base)
         if est["total"] > 0:
             try:
                 sub = client.subscription()
